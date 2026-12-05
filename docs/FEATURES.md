@@ -50,7 +50,9 @@ Legend: ✅ done and tested · 🟡 partial · ⬜ not started
 - ✅ Full-text search (Ctrl+F, F3): match case, whole words, regex, live count, highlights, results list; runs in batches.
   Up to 50,000 results per search (the count shows "+" past that). Hits hold only their page and position; the
   results list draws just the rows on screen and fetches the text around those hits. The first result shows at once
-  (a first batch of 500), the rest follow in batches while you browse
+  (a first batch of 500), the rest follow in batches while you browse; results from earlier pages are added above
+  without moving the rows you're reading. Edits that change the text or the pages (undo and redo too) run the search
+  again on its own; the count says "updating…" until the new results are in
   Starts at the current page and wraps around. Page text is read once and kept, so later searches are near-instant;
   positions are worked out only for pages on screen. On large unchanged files, helper workers read pages in parallel
   (17,000 dense pages: about 3 minutes before, about 13 s first search on 4 cores, under 0.1 s after).
