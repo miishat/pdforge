@@ -49,6 +49,9 @@ const initial: SearchState = {
 export function useSearch(docId: number, pageCount: number, startPage: () => number) {
   const [state, setState] = useState<SearchState>(initial);
   const token = useRef(0);
+  // Read when a search starts, so a re-run straight after pages were deleted uses the new count.
+  const pageCountRef = useRef(pageCount);
+  pageCountRef.current = pageCount;
 
   /**
    * Searches. `keep` (re-running the same search after an edit) leaves the old results on screen until the first
@@ -57,6 +60,7 @@ export function useSearch(docId: number, pageCount: number, startPage: () => num
   const run = useCallback(
     (query: string, opts: SearchOptions, keep = false) => {
       const my = ++token.current;
+      const pageCount = pageCountRef.current;
       if (!query.trim()) {
         setState((s) => ({ ...initial, query, opts, generation: s.generation + 1 }));
         return;
@@ -153,7 +157,7 @@ export function useSearch(docId: number, pageCount: number, startPage: () => num
         }
       })();
     },
-    [docId, pageCount, startPage],
+    [docId, startPage],
   );
 
   const step = useCallback((dir: 1 | -1) => {

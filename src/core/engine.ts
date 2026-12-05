@@ -489,7 +489,9 @@ export class PdfEngine {
       p++;
       if (Date.now() - started >= budgetMs) break;
     }
-    return { hits, next: p };
+    // Past the last page there's nothing left: report the range as finished, even if `to` counted pages that have
+    // since been deleted, so a caller looping until `next` reaches `to` stops.
+    return { hits, next: p >= doc.countPages() ? Math.max(p, to) : p };
   }
 
   /**

@@ -87,3 +87,20 @@ describe("snippets for stale hits", () => {
     expect(s.slice(1)).toEqual([null, null]);
   });
 });
+
+describe("searching a range that runs past the last page", () => {
+  it("reports the range as finished, so a search started before pages were deleted ends", () => {
+    const engine = new PdfEngine();
+    const r = engine.open(fixture("long-300.pdf"));
+    if (r.status !== "ok") throw new Error("expected ok");
+    const id = r.info.docId;
+    engine.deletePages(id, [298, 299]);
+    const opts = { caseSensitive: false, wholeWord: false, regex: false };
+    // Asked for pages 290 to 300 of what is now a 298-page document.
+    const { hits, next } = engine.find(id, "Long", opts, 290, 300, 100, 1e6, true, false);
+    expect(hits.map((h) => h.page)).toEqual([290, 291, 292, 293, 294, 295, 296, 297]);
+    expect(next).toBe(300);
+    // A range that ends before the last page still continues where it stopped.
+    expect(engine.find(id, "Long", opts, 0, 300, 3, 1e6, true, false).next).toBe(3);
+  });
+});
