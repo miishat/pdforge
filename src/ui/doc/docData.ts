@@ -39,6 +39,8 @@ export class DocData {
   /** Bumped per page when its rendering changed. */
   pageVersions = new Map<number, number>();
   globalVersion = 0;
+  /** Bumped when the document's text may have changed (text edits, or pages added, removed or moved). */
+  textVersion = 0;
 
   /** Recently drawn pages and their previews (see pageCache.ts). */
   readonly bitmaps = new PageBitmaps();
@@ -285,6 +287,7 @@ export class DocData {
 
   /** Forget cached data for the given pages (all when null) after an edit; re-renders follow. */
   invalidate(pages: number[] | null, opts: { text?: boolean } = {}) {
+    if (opts.text || pages === null) this.textVersion++;
     if (pages === null) {
       this.annots.clear();
       this.annotsReady.clear();

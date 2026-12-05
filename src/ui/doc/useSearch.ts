@@ -25,6 +25,8 @@ export interface SearchState {
   truncated: boolean;
   /** How many hits lie before the page the search started from (they arrive last). */
   hitsBefore: number;
+  /** Goes up with every search, re-runs included, so views can drop what they derived from older hits. */
+  generation: number;
 }
 
 const initial: SearchState = {
@@ -37,6 +39,7 @@ const initial: SearchState = {
   error: null,
   truncated: false,
   hitsBefore: 0,
+  generation: 0,
 };
 
 /** Incremental document search: runs in page batches so results appear quickly and a new query cancels the old one. */
@@ -44,14 +47,24 @@ export function useSearch(docId: number, pageCount: number, startPage: () => num
   const [state, setState] = useState<SearchState>(initial);
   const token = useRef(0);
 
+  /**
+   * Searches. `keep` (re-running the same search after an edit) leaves the old results on screen until the first
+   * new ones arrive, instead of emptying the list.
+   */
   const run = useCallback(
-    (query: string, opts: SearchOptions) => {
+    (query: string, opts: SearchOptions, keep = false) => {
       const my = ++token.current;
       if (!query.trim()) {
-        setState({ ...initial, query, opts });
+        setState((s) => ({ ...initial, query, opts, generation: s.generation + 1 }));
         return;
       }
-      setState((s) => ({ ...s, query, opts, hits: [], current: null, status: "searching", searched: 0, error: null, truncated: false }));
+      setState((s) =>
+        keep
+          ? { ...s, status: "searching", searched: 0, error: null }
+          : { ...s, query, opts, hits: [], current: null, status: "searching", searched: 0, error: null, truncated: false, hitsBefore: 0, generation: s.generation + 1 },
+      );
+      // The first batch of a re-run replaces the old results whole.
+      let fresh = keep;
       const from = Math.max(0, Math.min(pageCount - 1, startPage()));
       (async () => {
         // On a large document the first search reads every page's text; helper workers do that in parallel.
@@ -105,13 +118,16 @@ export function useSearch(docId: number, pageCount: number, startPage: () => num
             if (done || now - lastPaint > 250 || (!picked && added.length)) {
               lastPaint = now;
               const headLen = head.length;
+              const replacing = fresh;
+              fresh = false;
               setState((s) => {
                 let current = s.current;
-                if (!picked || current == null) current = tail.length ? headLen : headLen ? 0 : null;
+                if (replacing || !picked || current == null) current = tail.length ? headLen : headLen ? 0 : null;
                 // Hits found before the start page are inserted in front, so keep pointing at the same hit.
                 else current += headLen - s.hitsBefore;
                 return {
                   ...s,
+                  generation: replacing ? s.generation + 1 : s.generation,
                   hits: head.concat(tail),
                   hitsBefore: headLen,
                   searched: Math.min(pageCount, searched),
@@ -148,8 +164,16 @@ export function useSearch(docId: number, pageCount: number, startPage: () => num
 
   const clear = useCallback(() => {
     token.current++;
-    setState((s) => ({ ...initial, opts: s.opts }));
+    setState((s) => ({ ...initial, opts: s.opts, generation: s.generation + 1 }));
   }, []);
+
+  // Re-runs the current search (after an edit changed the text), keeping the old results until new ones arrive.
+  const stateRef = useRef(state);
+  stateRef.current = state;
+  const refresh = useCallback(() => {
+    const { query, opts } = stateRef.current;
+    if (query.trim()) run(query, opts, true);
+  }, [run]);
 
   useEffect(
     () => () => {
@@ -159,5 +183,5 @@ export function useSearch(docId: number, pageCount: number, startPage: () => num
     [docId],
   );
 
-  return { state, run, step, select, clear };
+  return { state, run, step, select, clear, refresh };
 }

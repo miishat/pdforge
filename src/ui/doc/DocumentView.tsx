@@ -1,6 +1,6 @@
 import { shortcutLabel } from "../commands";
 import { Pause20Regular, Play20Regular, Stop20Regular } from "@fluentui/react-icons";
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { engine } from "../../core/client";
 import type { FormSummary, WidgetInfo } from "../../core/forms";
 import type { SignatureInfo } from "../../core/signing";
@@ -254,6 +254,15 @@ export function DocumentView(props: DocumentViewProps) {
   }, [viewport.height > 0]);
 
   const search = useSearch(info.docId, info.pageCount, useCallback(() => currentRef.current, []));
+  // An edit that changes the text, or adds, removes or moves pages, runs the current search again, so the results
+  // match the document.
+  const textVersion = useSyncExternalStore(data.subscribe, () => data.textVersion);
+  const searchedVersion = useRef(textVersion);
+  useEffect(() => {
+    if (searchedVersion.current === textVersion) return;
+    searchedVersion.current = textVersion;
+    search.refresh();
+  }, [textVersion, search.refresh]);
   const readAloud = useReadAloud(data, info.pageCount, useCallback((p: number) => canvas.current?.scrollTo({ page: p }), []));
 
   // Status messages fade out on their own, after enough time to read them.

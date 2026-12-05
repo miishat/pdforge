@@ -1,6 +1,6 @@
 // The search results list. A search can find up to 50,000 hits, so only the rows near the visible part of the
 // list exist, and the text shown around each hit is fetched from the engine for those rows only.
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { engine } from "../../core/client";
 import type { HitSnippet, SearchHit } from "../../core/types";
 import type { SearchState } from "./useSearch";
@@ -47,14 +47,31 @@ export function SearchResults({ docId, search, onSelect, labels }: { docId: numb
   const layout = useMemo(() => resultLayout(hits), [hits]);
   const [range, setRange] = useState<[number, number]>([0, 0]);
 
-  // Snippets fetched so far, for this query only.
+  // Snippets fetched so far, for this search only: a re-run after an edit may find different text at the same
+  // positions. Reset while drawing, so no row shows a snippet from before.
   const snippets = useRef(new Map<string, HitSnippet | null>());
   const asked = useRef(new Set<string>());
-  const [, setFetched] = useState(0);
-  useEffect(() => {
+  const snippetsFor = useRef({ docId, generation: search.generation });
+  if (snippetsFor.current.docId !== docId || snippetsFor.current.generation !== search.generation) {
+    snippetsFor.current = { docId, generation: search.generation };
     snippets.current = new Map();
     asked.current = new Set();
-  }, [docId, search.query, search.opts]);
+  }
+  const [, setFetched] = useState(0);
+
+  // Results from before the reader's page arrive last and go in front. Keep the rows in view where they are,
+  // instead of letting them slide down as each batch arrives.
+  const tailTop = useRef<{ generation: number; top: number | null }>({ generation: -1, top: null });
+  useLayoutEffect(() => {
+    const top = search.hitsBefore < hits.length ? rowTop(layout.headers, search.hitsBefore) : null;
+    const prev = tailTop.current;
+    tailTop.current = { generation: search.generation, top };
+    const list = listRef.current;
+    const root = list?.closest(".sidebar__content") as HTMLElement | null;
+    if (!list || !root || prev.generation !== search.generation || prev.top == null || top == null || top === prev.top) return;
+    // Only while some of those later results are on screen; rows above them aren't moved by the insertion.
+    if (list.offsetTop + prev.top - RESULT_HEADER_H < root.scrollTop + root.clientHeight) root.scrollTop += top - prev.top;
+  }, [layout, hits.length, search.hitsBefore, search.generation]);
 
   // Which rows are near the visible part of the scrolling sidebar.
   useEffect(() => {
@@ -77,7 +94,10 @@ export function SearchResults({ docId, search, onSelect, labels }: { docId: numb
     };
   }, [hits, layout]);
 
-  // Keep the current hit's row in view (stepping with Enter or F3).
+  // Keep the current hit's row in view when you step to another one (Enter or F3). Not when only its number
+  // changes because earlier results arrived: that would pull the list back while you're reading elsewhere in it.
+  const currentHit = search.current != null && search.current < hits.length ? hits[search.current] : null;
+  const currentKey = currentHit ? `${search.generation}:${keyOf(currentHit)}` : null;
   useEffect(() => {
     const list = listRef.current;
     const root = list?.closest(".sidebar__content") as HTMLElement | null;
@@ -89,7 +109,7 @@ export function SearchResults({ docId, search, onSelect, labels }: { docId: numb
     else if (top + RESULT_ITEM_H > root.scrollTop + root.clientHeight) root.scrollTop = top + RESULT_ITEM_H - root.clientHeight + 4;
     // Only when the current hit changes, not as more hits arrive.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [search.current]);
+  }, [currentKey]);
 
   // Fetch the text around the hits on screen that don't have it yet.
   useEffect(() => {
