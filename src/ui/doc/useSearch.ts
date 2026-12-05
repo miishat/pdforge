@@ -27,6 +27,8 @@ export interface SearchState {
   hitsBefore: number;
   /** Goes up with every search, re-runs included, so views can drop what they derived from older hits. */
   generation: number;
+  /** Re-running after an edit: the hits shown may be out of date until this search finishes. */
+  updating: boolean;
 }
 
 const initial: SearchState = {
@@ -40,6 +42,7 @@ const initial: SearchState = {
   truncated: false,
   hitsBefore: 0,
   generation: 0,
+  updating: false,
 };
 
 /** Incremental document search: runs in page batches so results appear quickly and a new query cancels the old one. */
@@ -60,8 +63,8 @@ export function useSearch(docId: number, pageCount: number, startPage: () => num
       }
       setState((s) =>
         keep
-          ? { ...s, status: "searching", searched: 0, error: null }
-          : { ...s, query, opts, hits: [], current: null, status: "searching", searched: 0, error: null, truncated: false, hitsBefore: 0, generation: s.generation + 1 },
+          ? { ...s, status: "searching", searched: 0, error: null, updating: true }
+          : { ...s, query, opts, hits: [], current: null, status: "searching", searched: 0, error: null, truncated: false, hitsBefore: 0, generation: s.generation + 1, updating: false },
       );
       // The first batch of a re-run replaces the old results whole.
       let fresh = keep;
@@ -99,7 +102,7 @@ export function useSearch(docId: number, pageCount: number, startPage: () => num
                 continue;
               }
             } catch (err) {
-              if (token.current === my) setState((s) => ({ ...s, status: "error", error: err instanceof Error ? err.message : String(err) }));
+              if (token.current === my) setState((s) => ({ ...s, status: "error", updating: false, error: err instanceof Error ? err.message : String(err) }));
               return;
             }
             if (token.current !== my) return;
@@ -133,6 +136,7 @@ export function useSearch(docId: number, pageCount: number, startPage: () => num
                   searched: Math.min(pageCount, searched),
                   current,
                   status: done ? "done" : "searching",
+                  updating: s.updating && !done,
                   truncated,
                 };
               });

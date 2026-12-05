@@ -18,7 +18,7 @@ async function findPage(page: Page, text: string): Promise<string | null> {
   await page.keyboard.press("Control+f");
   await page.getByLabel("Find in document").fill(text);
   const status = page.locator(".searchbar__status");
-  await expect(status).not.toHaveText(/Searching/);
+  await expect(status).not.toHaveText(/Searching|updating/);
   await expect(status).not.toHaveText("");
   const s = await status.textContent();
   const result = s === "No results" ? null : await page.getByLabel("Page number").inputValue();

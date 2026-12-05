@@ -48,6 +48,8 @@ export function SearchBar({ state, pageCount, focusToken, initialQuery, onRun, o
     else if (state.status === "searching") status = "Searching…";
     else status = "No results";
     if (state.status === "searching" && pageCount > 50) status += ` · page ${state.searched} of ${pageCount}`;
+    // Searching again after an edit: the count shown is from before it until this run finishes.
+    if (state.updating && state.hits.length) status += " · updating…";
   }
 
   return (
