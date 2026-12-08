@@ -43,8 +43,9 @@ jobs:
             echo "::error::The tag is $GITHUB_REF_NAME but the app version is $tag. Use npm run release to set the version."
             exit 1
           fi
-          # The files the release already has (none if there's no release yet).
-          assets=$(gh api "repos/$GITHUB_REPOSITORY/releases/tags/$tag" -q '.assets[].name' 2>/dev/null || true)
+          # The files the release already has (none if there's no release yet). Listed, not looked up by tag:
+          # the tag lookup doesn't find drafts, e.g. a release whose Mac build couldn't get a runner.
+          assets=$(gh api "repos/$GITHUB_REPOSITORY/releases?per_page=30" -q ".[] | select(.tag_name == \"$tag\") | .assets[].name" 2>/dev/null || true)
           if ! grep -qx "PDForge_${version}_x64-setup.exe" <<<"$assets"; then echo "windows=true" >> "$GITHUB_OUTPUT"; fi
           if ! grep -qx "PDForge_${version}_aarch64.dmg" <<<"$assets"; then echo "mac=true" >> "$GITHUB_OUTPUT"; fi
           echo "Release $tag has: ${assets:-nothing yet}"
